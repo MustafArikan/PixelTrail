@@ -1,0 +1,202 @@
+PixelTrail için önerim: kullanıcı oturumunda çalışan bağımsız bir Rust takip motoru, işletim sistemine özel konum yakalama katmanları, bitset tabanlı piksel keşfi, sıkıştırılmış yörünge blokları ve şifreli SQLite depolaması. Arayüz yalnızca açıldığında çalışmalı; takip, hesaplama ve kayıt arayüzden bağımsız kalmalı.
+
+Önceki konuşmadaki temel yaklaşım doğru. Ancak iki ürün vaadini sınırlandırmalıyız: örneklenmiş konumlardan imlecin geçtiği bütün fiziksel pikselleri kesin olarak bilemeyiz; bütün Wayland masaüstlerinde aynı global takip desteğini sunamayız. Performans hedeflerini de ölçülmüş sonuç olarak değil, aşağıdaki kabul kriterleri olarak ele almalıyız.
+
+Önce “piksele dokunmak” kavramını tanımlayalım. Ölçülen nokta, imleç görselinin kapladığı alan değil, tıklamanın gerçekleştiği hotspot olmalı.
+Ölçüm	Anlamı	Doğruluk sınırı
+Gözlemlenen piksel	OS’den alınan konumun haritalandığı piksel hücresi	Yalnızca alınan örnekleri kanıtlar
+Tahmini geçilen piksel	Ardışık örnekler arasına çizilen çizginin hücreleri	Ara yolun düz olduğu varsayılır
+Yörünge	Zaman sıralı gözlemlenen konumlar	OS’nin birleştirdiği veya iletmediği hareketler bilinmez
+Heatmap	Süre veya hareket yoğunluğunun mekânsal dağılımı	Kullanılan ağırlıklandırmaya bağlıdır
+
+
+Ana keşif yüzdesini gözlemlenen piksellerden, daha dolu görünen çizgisel haritayı ayrı bir “tahmini kapsama” katmanından üretirdim. Başarımlar da hangi ölçümü kullandığını belirtmeli.
+
+Veri akışı küçük ve sınırları belirli olmalı.
+```mermaid
+flowchart LR
+    A["Native OS yakalama"] --> B["Sınırlı olay kuyruğu"]
+    B --> C["Rust: zaman ve koordinat dönüşümü"]
+    C --> D["Piksel keşfi"]
+    C --> E["Yörünge blokları"]
+    C --> F["Heatmap ve istatistik"]
+    D --> G["Tek depolama yazıcısı"]
+    E --> G
+    F --> G
+    G --> H["Şifreli SQLite"]
+    H --> I["Sınırlı sorgu API'si"]
+    I --> J["İsteğe bağlı arayüz"]
+```
+İki uygulama süreci öneriyorum:
+- Takip motoru: OS olayları, hesaplama, depolama ve küçük bir tepsi menüsü. Yönetici yetkisi olmadan kullanıcı oturumunda çalışır.
+- Arayüz: Haritalar, replay ve ayarlar. Kapatıldığında WebView ve grafik kaynakları gerçekten bırakılır.
+Motor içinde başlangıçta üç ana iş parçacığı yeterli: native olay döngüsü, olay işleme, depolama/sıkıştırma. Her özelliğe ayrı iş parçacığı veya her olaya ayrı asenkron görev açmak gereksiz.
+
+Native callback yalnızca gerekli alanları önceden ayrılmış kuyruğa kopyalayıp dönmeli. Burada disk erişimi, sıkıştırma, log yazma, arayüz mesajı veya bekleyen kilit bulunmamalı. Rust’ın bellek güvenliği avantajını korumak için unsafe kod OS bağlayıcılarında küçük ve denetlenebilir tutulmalı.
+
+Native yakalama yöntemi platforma göre değişmeli.
+Platform	Önerilen yaklaşım	Önemli sınır
+Windows	Ayrı mesaj döngüsünde minimal WH_MOUSE_LL; hareket olayından konum alma	Callback gecikirse hook kaldırılabilir
+macOS	Oturum seviyesinde, listenOnly Quartz Event Tap	İzinler ve event tap yaşam döngüsü yönetilmeli
+Linux/X11	XI2 hareket bildirimiyle tetiklenen, sıklığı sınırlandırılmış XIQueryPointer	Sorgulanan konum, geçmiş olayın birebir konumu değildir
+Linux/Wayland	Desteklenen compositor için açıkça izin verilen entegrasyon	Standart, evrensel pasif global takip varsayılamaz
+
+
+Windows: Microsoft genel olarak Raw Input’ı daha verimli bir alternatif olarak öneriyor. Ancak Raw Input hareket deltaları, Windows’un imleç hızlandırması uygulanmış ekran konumuyla aynı değildir. Bu nedenle ham deltaları toplayıp piksel keşfi hesaplamak doğru olmaz. Konum odaklı ilk prototipte WH_MOUSE_LL kullanır; performans karşılaştırmasına Raw Input ile tetiklenen konum örneklemesini de dahil ederdim. İkinci yöntemi seçersek örnek kaybı ve zaman eşleşmesi sınırını ürün verisine işleriz. Microsoft: hook davranışı, ham hareket verisi, hook konum alanı.
+
+Hook hiçbir girdiyi engellememeli. Güvenli masaüstü ve oturum kilidi gibi durumlarda takibi durdurmalı; korumaları aşmaya çalışmamalı. Hook’un sessizce kaldırılmasını her durumda kesin algılayabileceğimizi de varsaymamalıyız.
+
+macOS: Yalnızca hareket ve sürükleme olaylarına abone olunmalı; sürüklemede de sadece koordinat saklanmalı. listenOnly olayları değiştiremez veya yönlendiremez. İzin durumu başlangıçta kontrol edilmeli, desteklenen macOS sürümlerinde gereken en dar izin seti doğrulanmalı; izin iptali ve tap timeout’u durum makinesinin parçası olmalı. Ekran görüntüsü izni bu mimarinin ihtiyacı değil. Apple: event tap, pasif dinleme, izin kontrolü.
+
+X11: Ham hareket bildirimi hareket olduğunu söyler; XIQueryPointer mevcut imleç konumunu verir. Her donanım olayı için senkron sorgu göndermek yerine örneğin 125–250 Hz üst sınırla örnekleme denenmeli. Sonuç “örneklenmiş takip” olarak etiketlenmeli. X.Org: XIQueryPointer.
+
+Wayland için desteği açıkça sınıflandırmalıyız. Standart wl_pointer, uygulamanın odaklanan yüzeyine göre koordinat verir. InputCapture portalı ise etkinleştiğinde girdiyi uygulamaya yönlendirir; bu sırada normal ekran imleci hareketinin yerine yakalama gerçekleşir. Bu nedenle PixelTrail’in arka planda pasif gözlem ihtiyacının doğrudan çözümü değildir. Wayland protokolü, InputCapture portalı.
+
+Wayland planı:
+- Önce compositor ve kullanılabilir yetenekleri tespit et.
+- Yalnızca doğrulanmış entegrasyonlarda global takip sun.
+- Diğer ortamlarda geçmiş görüntüleme ve uygulama içi takip sun.
+- XWayland’i bütün masaüstünü izleyen bir çözüm olarak kabul etme.
+- /dev/input erişimi veya root yardımcı süreç üzerinden kısıtları aşma.
+Dağıtım iddiası “Windows, macOS, X11; Wayland’de ortam bazlı destek” olmalı.
+
+Koordinat modeli, algoritma seçiminden daha kritik. Her kayıtta oturum, sıra numarası, monoton zaman, ekran düzeni sürümü ve konumun kaynağı bulunmalı. Duvar saati takvim görünümü için ayrıca tutulmalı; replay süresi saat ayarı değişikliklerinden etkilenmemeli.
+
+Ekran düzeni kaydı şunları içermeli:
+- Monitörün uygulama içi kimliği.
+- Mantıksal boyutlar, bildirilen piksel boyutları ve ölçek.
+- Dönüş, yerleşim ve koordinat dönüşümü.
+- Dönüşümün doğruluk sınıfı.
+Retina ve kesirli ölçeklendirmede mantıksal koordinatı fiziksel piksele dönüştürmek, fiziksel paneldeki her pikseli doğrudan gözlemlediğimiz anlamına gelmez. Bu durumda metrik “piksel ızgarasına eşlenmiş konum” olarak açıklanmalı.
+
+Çözünürlük veya dönüşüm değişince yeni bir ekran düzeni dönemi başlatılmalı. Eski haritayı yeniden boyutlandırıp kesin keşif sayısını koruduğumuzu iddia etmemeliyiz. Monitörler arasındaki boşluklar da keşfedilebilir alana dahil edilmemeli.
+
+Piksel keşfi için bitset en uygun başlangıç. Her piksele bir bit ayırmak, hash tablosu veya piksel başına veritabanı satırından çok daha küçük ve öngörülebilir olur.
+Çözünürlük	Tek kapsama katmanı
+1920 × 1080	Yaklaşık 253 KiB
+3840 × 2160	Yaklaşık 0,99 MiB
+İki adet 4K ekran	Yaklaşık 1,98 MiB
+
+
+Gözlemlenen ve tahmini katman birlikte tutulursa bu miktar iki katına çıkar. Bunlar yalnızca bitmap boyutlarıdır; programın toplam belleği değildir.
+
+Haritayı örneğin 256 × 256 piksellik parçalara ayırırdım. Bir parça 8 KiB olur. Değişen parçaları izlemek, diske ve arayüze yalnızca gereken güncellemeleri göndermeyi sağlar. Yeni bir bit ilk kez işaretlendiğinde keşif sayacı artırılır; bütün harita tekrar sayılmaz.
+
+Tahmini kapsama için supercover çizgi rasterizasyonu uygun: çizginin temas ettiği hücreleri tanımlı bir kuralla işaretler. Ancak şu durumlarda çizgi kesilmeli:
+- Kayıt kaybı, duraklatma veya izin kaybı.
+- Uyku, kilit ve ekran düzeni değişimi.
+- Bilinen imleç sıçratma olayları.
+- Süre veya mesafe açısından şüpheli geçişler.
+Şüpheli geçişleri ayıran kurallar sezgiseldir; bütün sıçramaları kesin ayırt edebileceğimiz varsayılmamalı.
+
+Replay kaydı ile görüntüleme sadeleştirmesini ayırmalıyız. Motorun aldığı konumlar, seçilen kayıt modunda kayıpsız saklanmalı. Arayüzde çizilecek noktalar yakınlaştırmaya göre azaltılabilir; bu azaltılmış veri keşif hesabına geri beslenmemeli.
+
+Önerilen blok biçimi:
+- Başlangıç zamanı ve başlangıç konumu.
+- Ardışık Δt, Δx, Δy değerleri.
+- İşaretli deltalar için ZigZag ve değişken uzunluklu tamsayı kodlaması.
+- Ekran geçişi, boşluk ve duraklama işaretleri.
+- Biçim sürümü, kayıt sayısı ve bütünlük kontrolü.
+- Blok başına bağımsız Zstd sıkıştırması.
+Başlangıç tercihim 1 saniye veya 64 KiB sıkıştırılmamış veri sınırında kapanan bloklar, Zstd seviye 1 olur. Bunlar benchmark ile değiştirilebilir. Zstd kayıpsızdır; ancak ulaşılacak oran gerçek hareket verisiyle ölçülmelidir. Zstandard dokümantasyonu.
+
+Zaman indeksiyle yalnızca gereken bloklar açılır. Replay 1×–10× hızlarında çalışabilir; beklemeleri atlama seçeneği ayrı olmalı. Replay yalnızca uygulama içinde görselleştirir; sistem imlecini hareket ettirmez.
+
+Depolama beklentisini bir örnekle somutlaştıralım: blok giderleri hariç ortalama 4 bayt/nokta elde edilirse, sekiz saat kesintisiz hareket için:
+Kaydedilen konum sıklığı	Yaklaşık veri
+125 konum/s	14,4 MB
+1.000 konum/s	115,2 MB
+8.000 konum/s	921,6 MB
+
+
+Bu bir sıkıştırma garantisi değildir. Donanımın 8 kHz raporlaması da OS’nin saniyede 8.000 farklı ekran konumu ileteceğini göstermez.
+
+Heatmap, fare raporlama hızından bağımsız olmalı. Her olayda sayacı bir artırırsak aynı hareketi 8 kHz fareyle yapan kullanıcı daha “yoğun” görünür.
+
+İki ayrı harita öneriyorum:
+- Bekleme süresi: İmlecin hücrede kaldığı tahmini süre.
+- Hareket yoğunluğu: Hücreden geçen tahmini yol uzunluğu.
+Başlangıçta 8 × 8 piksellik hücreler yeterli. Piksel keşfi tam çözünürlükte kalırken heatmap daha küçük bir ızgarada tutulabilir. Günlük verilerden haftalık ve aylık toplamlar üretilir; bulanıklaştırma ve renk dönüşümü yalnızca görüntülemede uygulanır.
+
+Hareketsiz imleç, kullanıcının ekrana baktığını kanıtlamaz. Süre haritasında belirli bir hareketsizlik eşiğinden sonrası sayılmamalı; kilit ve uyku süreleri tamamen dışarıda kalmalı.
+
+SQLite, tek yazıcılı ve blok tabanlı kullanılmalı. Her hareketi ayrı satır olarak kaydetmeyi önermiyorum.
+Veri grubu	İçerik
+Oturumlar ve ekran düzenleri	Zaman bağları, monitörler, dönüşümler
+Yörünge blokları	Başlangıç/bitiş zamanı, sıkıştırılmış BLOB
+Kapsama parçaları	Gün, ekran dönemi, katman, bitmap
+Heatmap ve günlük özetler	Süre, mesafe, sayaçlar
+İşleme durumu	Hangi blokların özetlere işlendiği
+Kayıt boşlukları	Neden, zaman aralığı, biliniyorsa kayıp sayısı
+
+
+Varsayılan dayanıklılık tercihim WAL + synchronous=FULL. Saniyelik toplu işlemlerle önce bunun maliyetini ölçerdim. NORMAL, WAL modunda performans avantajı sağlayabilir ancak elektrik kesintisinde tamamlanmış son işlemler geri alınabilir; bunu varsayılan güvenlik hedefini düşürerek seçmemeliyiz. SQLite: dayanıklılık seçenekleri.
+
+Sıkıştırılmış blok kalıcılaştırılır; türetilmiş özetler daha seyrek güncellenebilir. Özet güncellemesiyle “işlendi” işareti aynı işlemde tutulmalı. Çökme sonrası kalan bloklar yeniden işlenir; süre ve mesafe iki kez sayılmaz. Özetleri kalıcılaşmadan kaynak blok silinmez.
+
+WAL boyutu, checkpoint süresi ve uzun okuma işlemleri izlenmeli. Arayüz bütün geçmişi tek açık işlemde okumamalı; canlı veritabanı bulut senkronizasyon klasöründe tutulmamalı. SQLite: WAL.
+
+Gizlilik, saklanan veriyi azaltarak başlamalı. Yalnızca koordinat ve zaman bile kullanım alışkanlıklarını ortaya çıkarabilir.
+
+Önerdiğim varsayılanlar:
+- İlk açılışta açık kayıt tercihi; görünür takip göstergesi ve tek tıklamayla durdurma.
+- Piksel keşfi ve özetler açık; ayrıntılı replay kullanıcı seçimiyle, başlangıçta 30 günlük saklama.
+- Klavye, ekran görüntüsü, pencere başlığı, URL, pano ve tıklama içeriği toplama yok.
+- Otomatik başlatma kullanıcı tercihi.
+- Telemetri ve otomatik veri yükleme kapalı.
+- Kilit, oturum değişimi ve izin kaybında takip durur.
+Saklama süresi dolan replay’i silmek ile “bu günün bütün verilerini silmek” farklı işlemler olmalı. İkinci işlem günlük kapsama, heatmap ve bunlardan türeyen başarımları da güncellemeli. Birleşik bitset’ten bir günü çıkaramayız; birleşimi kalan günlük haritalardan yeniden üretmeliyiz.
+
+Diskte SQLCipher ile şifreli SQLite öneriyorum. Anahtar rastgele üretilip Windows’ta DPAPI ile korunmuş depoda, macOS’ta Keychain’de, Linux’ta kullanılabilir Secret Service deposunda tutulabilir. Güvenli anahtar deposu yoksa sessizce düz metne geçilmemeli.
+
+SQLCipher veritabanı ve WAL veri sayfalarını şifreler; geçici dosya yapılandırması da doğru yapılmalıdır. SQLCipher tasarımı. Bu koruma, açık kullanıcı oturumunu ele geçiren zararlı yazılıma karşı tam izolasyon sağlamaz. SSD veya yedeklerde fiziksel iz bırakmadan silme garantisi de verilmemeli.
+
+Tauri kullanılabilir, fakat motor ona bağımlı olmamalı. TypeScript + WebGL2 arayüz geliştirmeyi kolaylaştırır. Arka plan tüketimini düşük tutan asıl karar, arayüz kapandığında WebView’in kapanmasıdır.
+
+Arayüz ile motor arasında yerel, erişimi sınırlandırılmış IPC kullanılmalı; TCP portu açmaya ihtiyaç yok. Windows named pipe ve Unix domain socket erişimleri kullanıcıyla sınırlandırılmalı. Arayüze genel SQL, dosya okuma veya komut çalıştırma yetkisi verilmemeli.
+
+Tauri tarafında yerel paketlenmiş içerik, sıkı CSP, açık komut izinleri ve Rust tarafında argüman doğrulaması gerekir. Tauri capabilities, hatalı Rust kodunu veya gereğinden geniş uygulama komutlarını kendiliğinden güvenli hâle getirmez. Tauri güvenlik sınırları.
+
+İçe aktarılan kayıtlar için de boyut, açılmış veri uzunluğu, koordinat ve zaman sınırları denetlenmeli. Güncellemeler imzalı olmalı; bağımlılık ve veri biçimi kontrolleri sürüm sürecine dahil edilmeli.
+
+Benchmark hedefleri aşağıdaki gibi ölçülebilir olmalı. Bunlar henüz elde edilmiş sonuçlar değil, prototip kabul hedefleridir.
+
+Referans ortamları önceden sabitleyelim: 16 GB RAM, SSD, entegre GPU, 1080p ve iki 4K ekran; %100, %150 ve %200 ölçekleme. CPU yüzdesinde bir mantıksal çekirdek %100 kabul edilsin.
+Ölçüm	İlk kabul hedefi
+Boşta motor CPU	Ortalama ≤ %0,1
+1.000 olay/s, kayıt ve şifreleme açık	Ortalama ≤ %2
+8.000 olay/s sentetik stres	Ortalama ≤ %10; sınırsız bellek büyümesi yok
+Native callback süresi	p99 ≤ 10 µs; bloklayan işlem yok
+Callback → motor işleme gecikmesi	p99 ≤ 10 ms
+Motor belleği, iki 4K ekran	≤ 64 MiB
+Arayüz açık toplam bellek	İlk bütçe ≤ 300 MiB
+Replay çizimi	Referans sahnede p95 kare süresi ≤ 16,7 ms
+30 günlük kayıtta zamana atlama	p95 ≤ 200 ms
+Önceden hesaplanmış günlük özet sorgusu	p95 ≤ 100 ms
+Normal yükte uygulama içi kayıp	0; her taşma görünür ve sayılabilir
+Aktif kayıt kalıcılaştırma gecikmesi	p99 ≤ 2 saniye
+Boşta çalışma	Bekleyen veri yoksa periyodik DB yazımı yok
+
+
+Ölçüm üç katmanda yapılmalı: Rust motoruna sentetik olay besleme, gerçek OS yakalama testi ve arayüz/depolama dahil uçtan uca test. Böylece motorun işlemediği olaylarla OS’nin hiç vermediği olaylar karıştırılmaz.
+
+Ayrıca şu senaryolar gerekli:
+- 125/1.000/8.000 Hz cihazlar; dokunmatik yüzey ve kalem.
+- Hızlı çapraz hareket, daire, sürükleme ve imleç sıçraması.
+- Monitör çıkarma, dönüş, ölçekleme ve uzak masaüstü.
+- Uyku, kilit, izin iptali, disk dolması ve yavaş disk.
+- Sıkıştırılamayan veri ve bozuk içe aktarma dosyası.
+- Süreç sonlandırma, güç kesintisi simülasyonu ve 24 saatlik çalışma.
+Günlük dosya büyümesiyle toplam disk yazımını ayrı raporlamalıyız. WAL ve checkpoint nedeniyle dosya 20 MB büyürken çok daha fazla yazım gerçekleşebilir. Enerji etkisi de uygulama açık/kapalı tekrarlı karşılaştırmayla ölçülmeli.
+
+Uygulamayı riskleri erken çözen altı aşamada ilerletirdim.
+Aşama	Çıktı	Tamamlanma koşulu
+1. Platform fizibilitesi	Windows/macOS/X11 yakalama deneyleri, Wayland destek matrisi	Konum, izin ve ölçekleme davranışı doğrulanmış
+2. Rust çekirdek	Zaman/koordinat modeli, kuyruk, bitset, boşluk yönetimi	Deterministik doğruluk ve yüksek yük testleri geçiyor
+3. Güvenli depolama	Blok biçimi, sıkıştırma, şifreleme, kurtarma, saklama/silme	Çökmede tutarlı veri; silmede doğru yeniden hesaplama
+4. Görselleştirme	Keşif, çizgisel yörünge, heatmap, replay	Gecikme, kare süresi ve bellek hedefleri karşılanıyor
+5. Platform sağlamlaştırma	İzin yaşam döngüsü, kurulum, imzalı güncelleme	Gerçek cihaz ve uzun süreli testler geçiyor
+6. Ürün özellikleri	Başarımlar, karşılaştırmalar, dışa aktarma	Metrikler kayıt kalitesini ve eksik süreleri doğru yansıtıyor
+
+
+İlk teslimatı Windows üzerinde doğrulanmış piksel keşfi ve kayıpsız gözlemlenen-yörünge kaydı olarak daraltırdım; macOS ve Wayland fizibilitesini ise ilk aşamada yapardım. Böylece ortak veri modelini erken doğrular, arayüz ve başarımlara yatırım yapmadan önce ürünün doğruluk ve platform sınırlarını öğreniriz.
