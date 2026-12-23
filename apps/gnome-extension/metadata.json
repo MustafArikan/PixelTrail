@@ -1,7 +1,7 @@
 {
   "uuid": "pixeltrail@mustafarikan.dev",
   "name": "PixelTrail",
-  "description": "Reports cursor positions to the local PixelTrail engine, only while the engine is tracking.",
+  "description": "Shows today's cursor map in the top bar and reports cursor positions to the PixelTrail app on this computer, only while you are tracking. Nothing is sent over the network.\n\nNeeds the PixelTrail app: https://github.com/MustafArikan/PixelTrail#install",
   "url": "https://github.com/MustafArikan/PixelTrail",
-  "shell-version": ["51"]
+  "shell-version": ["50", "51"]
 }

@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# OpenSSL inside the program, for packages: distributions ship different versions. Building it needs Perl.
+portable = ["rusqlite/bundled-sqlcipher-vendored-openssl"]
+
 [dependencies]
 pixeltrail-core.workspace = true
 getrandom = { version = "0.3", features = ["std"] }

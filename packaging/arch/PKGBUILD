@@ -1,0 +1,23 @@
+# Maintainer: Mustafa Arıkan <137184549+MustafArikan@users.noreply.github.com>
+pkgname=pixeltrail-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Maps where your cursor has been, privately on this computer'
+arch=(x86_64)
+url='https://github.com/MustafArikan/PixelTrail'
+license=(MIT)
+depends=(webkit2gtk-4.1 gtk3 dbus)
+optdepends=('gnome-shell: records the cursor on Wayland')
+provides=(pixeltrail)
+conflicts=(pixeltrail)
+options=(!strip !debug)
+source=("pixeltrail-$pkgver.deb::$url/releases/download/v$pkgver/pixeltrail-amd64.deb")
+# shortcut: not checked beyond HTTPS; put the release's sum here before publishing to the AUR.
+sha256sums=(SKIP)
+
+package() {
+    tar -xf data.tar.* -C "$pkgdir"
+    install -d "$pkgdir/usr/share/licenses/$pkgname"
+    mv "$pkgdir/usr/share/doc/pixeltrail/"* "$pkgdir/usr/share/licenses/$pkgname/"
+    rm -r "$pkgdir/usr/share/doc"
+}

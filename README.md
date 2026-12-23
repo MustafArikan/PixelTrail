@@ -11,14 +11,68 @@ A desktop app in development for turning mouse movement into exploration maps, h
 ![Planned engine: Rust](https://img.shields.io/badge/planned_engine-Rust-dea584?style=flat-square)
 ![Planned desktop shell: Tauri 2](https://img.shields.io/badge/planned_desktop-Tauri_2-24c8db?style=flat-square)
 
-[Explore the vision](#the-idea) · [Project status](#project-status) · [Roadmap](#roadmap) · [Contribute](#contributing)
+[Install](#install) · [Explore the vision](#the-idea) · [Project status](#project-status) · [Roadmap](#roadmap) · [Contribute](#contributing)
 
 </div>
 
 ---
 
 > [!IMPORTANT]
-> **PixelTrail is an early prototype.** Exploration maps, heatmaps, replay, deletion, encrypted storage and the GNOME top bar menu work in testing on GNOME 51 (Wayland). The Windows code is written but has not been run on Windows yet. Achievements, export and signed updates do not exist yet.
+> **PixelTrail is an early prototype.** Exploration maps, heatmaps, replay, deletion, encrypted storage and the GNOME top bar menu work in testing on GNOME 50 and 51 (Wayland). The Windows code is written but has not been run on Windows yet. Achievements, export and signed updates do not exist yet.
+
+## Install
+
+For 64-bit Intel and AMD computers running **GNOME 50 or 51 on Wayland**. Other desktops are not supported yet.
+
+**Fedora 44 and 45**
+
+```bash
+sudo dnf install https://github.com/MustafArikan/PixelTrail/releases/latest/download/pixeltrail-x86_64.rpm
+```
+
+**Ubuntu 26.04 and 26.10, Debian unstable**
+
+```bash
+curl -fLo /tmp/pixeltrail.deb https://github.com/MustafArikan/PixelTrail/releases/latest/download/pixeltrail-amd64.deb
+sudo apt install /tmp/pixeltrail.deb
+```
+
+**openSUSE Tumbleweed**
+
+```bash
+sudo zypper install --allow-unsigned-rpm https://github.com/MustafArikan/PixelTrail/releases/latest/download/pixeltrail-x86_64.rpm
+```
+
+**Arch Linux**
+
+```bash
+mkdir pixeltrail && cd pixeltrail
+curl -fLO https://github.com/MustafArikan/PixelTrail/releases/latest/download/PKGBUILD
+makepkg -si
+```
+
+### Then turn on the top bar menu
+
+GNOME finds new extensions only at login, so **log out and back in**, then run:
+
+```bash
+gnome-extensions enable pixeltrail@mustafarikan.dev
+```
+
+Click the PixelTrail icon in the top bar and choose **Start tracking**.
+
+### Update or remove
+
+There is no package repository yet, so run the install command again to update. To remove the app:
+
+| Distribution | Command |
+|---|---|
+| Fedora | `sudo dnf remove pixel-trail` |
+| Ubuntu, Debian | `sudo apt remove pixel-trail` |
+| openSUSE | `sudo zypper remove pixel-trail` |
+| Arch Linux | `sudo pacman -R pixeltrail-bin` |
+
+Your history stays in `~/.local/share/pixeltrail` until you delete that folder.
 
 ## The idea
 
@@ -26,7 +80,7 @@ Your cursor travels across your screen all day. PixelTrail aims to make that jou
 
 Imagine a map that gradually fills in as you move your mouse. Switch to a heatmap to see where the pointer spends time, or replay a recorded session to follow its path. Compare days, explore individual monitors, and discover the parts of your desktop you rarely reach.
 
-The first prototype will target **Windows 11 x64**. The design separates the background tracking engine from the interface, so closing the window can release its resources while tracking continues under your control.
+The first prototype runs on **GNOME with Wayland**; Windows 11 x64 comes next. The design separates the background tracking engine from the interface, so closing the window can release its resources while tracking continues under your control.
 
 ## Planned features
 
@@ -74,25 +128,29 @@ These are implementation requirements, not claims about protections already ship
 | GNOME/Wayland capture and a top bar menu with today's map | Verification of the Windows capture on real devices |
 | Encrypted local history (SQLCipher), deletable by day | Exporting and restoring data |
 | Desktop window: live map, time and movement heatmaps, optional replay | Windows installer build and signed updates |
-| RPM package | |
+| RPM and DEB packages, and a PKGBUILD for Arch | |
 
-### Run it on Fedora with GNOME 51
+## Build from source
 
-Requires Rust, Node 22, and `sudo dnf install webkit2gtk4.1-devel openssl-devel`.
+Requires Rust, Node 22 and the WebKitGTK and OpenSSL headers:
 
 ```bash
-scripts/install-gnome-extension.sh   # then log out and back in
-gnome-extensions enable pixeltrail@mustafarikan.dev
-
-cd apps/desktop
-npm install
-npx tauri build --no-bundle
-../../target/release/pixeltrail-desktop
+sudo dnf install webkit2gtk4.1-devel openssl-devel                             # Fedora
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libssl-dev   # Ubuntu, Debian
 ```
 
-`npx tauri build --bundles rpm` builds a package that contains the app and the extension.
+```bash
+git clone https://github.com/MustafArikan/PixelTrail.git
+cd PixelTrail/apps/desktop
+npm install
+npx tauri build --no-bundle
+../../scripts/install-gnome-extension.sh   # then log out and back in
+gnome-extensions enable pixeltrail@mustafarikan.dev
+```
 
 The command line works without the window: `cargo run -p pixeltrail-engine -- track`, `stop`, `status`, or `map <dir>`.
+
+`scripts/package-linux.sh` builds the release packages into `target/packages`. They contain their own OpenSSL, which needs a full Perl to build. Pushing a tag such as `v0.1.0` builds and publishes them on GitHub.
 
 On Windows, building the encrypted database also needs Visual Studio Build Tools and [Strawberry Perl](https://strawberryperl.com/).
 
@@ -116,9 +174,9 @@ The full [implementation roadmap](roadmap.md) contains step-by-step tasks, depen
 | **Windows 11 x64** | First prototype and first complete release |
 | **macOS** | Later milestone, including permissions and Retina display validation |
 | **Linux / X11** | Later milestone, with explicitly labeled position sampling |
-| **Linux / Wayland** | GNOME 51 prototype through a Shell extension; other compositors are not supported |
+| **Linux / Wayland** | GNOME 50 and 51 prototype through a Shell extension; other compositors are not supported |
 
-No platform is supported by a runnable release yet. Windows ARM64 and older Windows versions are outside the initial support target.
+Only the Linux prototype has packages. Windows ARM64 and older Windows versions are outside the initial support target.
 
 ## Planned architecture
 
@@ -173,10 +231,11 @@ PixelTrail/
 │   ├── protocol/          # Engine–UI message definitions
 │   ├── engine/            # Background process and tray controls
 │   └── cli/               # Diagnostics and benchmark tools
+├── packaging/             # Package recipe for Arch Linux
 ├── docs/                  # Specifications, decisions, and verification
 ├── scripts/               # Development and packaging automation
 ├── tests/fixtures/        # Synthetic test data
-├── .github/workflows/     # Future CI workflows
+├── .github/workflows/     # Builds and publishes releases
 ├── roadmap.md             # Detailed implementation plan (Turkish)
 └── Özet.txt               # Original architecture notes (Turkish)
 ```
@@ -192,7 +251,7 @@ Early contributions can help clarify requirements, review the architecture, or i
 
 Use synthetic movement data in tests and examples. Please do not include personal tracking history, encryption keys, or credentials in issues or pull requests.
 
-Build commands and a dedicated contribution guide will follow when the application scaffold is implemented.
+See [Build from source](#build-from-source) for the build commands.
 
 ## License
 

@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+portable = ["pixeltrail-storage/portable"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

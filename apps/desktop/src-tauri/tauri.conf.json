@@ -19,14 +19,23 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "rpm"],
+    "targets": ["nsis", "rpm", "deb"],
     "category": "Utility",
     "license": "MIT",
     "shortDescription": "Maps where your cursor has been, privately on this computer",
     "linux": {
       "rpm": {
         "files": {
-          "/usr/share/gnome-shell/extensions/pixeltrail@mustafarikan.dev": "../../gnome-extension"
+          "/usr/share/gnome-shell/extensions/pixeltrail@mustafarikan.dev": "../../gnome-extension",
+          "/usr/share/licenses/pixeltrail/LICENSE": "../../../LICENSE",
+          "/usr/share/licenses/pixeltrail/THIRD-PARTY.txt": "../../../target/THIRD-PARTY.txt"
+        }
+      },
+      "deb": {
+        "files": {
+          "/usr/share/gnome-shell/extensions/pixeltrail@mustafarikan.dev": "../../gnome-extension",
+          "/usr/share/doc/pixeltrail/copyright": "../../../LICENSE",
+          "/usr/share/doc/pixeltrail/THIRD-PARTY.txt": "../../../target/THIRD-PARTY.txt"
         }
       }
     },
