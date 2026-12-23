@@ -2830,11 +2830,11 @@ dependencies = [
 
 [[package]]
 name = "pixeltrail-core"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "pixeltrail-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "pixeltrail-core",
  "pixeltrail-engine",
@@ -2847,7 +2847,7 @@ dependencies = [
 
 [[package]]
 name = "pixeltrail-engine"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ctrlc",
  "pixeltrail-core",
@@ -2860,7 +2860,7 @@ dependencies = [
 
 [[package]]
 name = "pixeltrail-platform-windows"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "pixeltrail-core",
  "windows-sys 0.61.2",
@@ -2868,7 +2868,7 @@ dependencies = [
 
 [[package]]
 name = "pixeltrail-storage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "getrandom 0.3.4",
  "keyring",

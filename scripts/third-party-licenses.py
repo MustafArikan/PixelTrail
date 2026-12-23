@@ -2,6 +2,7 @@
 """Writes the license texts of everything built into the app to target/THIRD-PARTY.txt."""
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -12,16 +13,17 @@ LICENSE = re.compile(r"(licen[sc]e|copying|notice|copyright)", re.I)
 
 
 def output(*command, cwd=root):
-    return subprocess.run(command, cwd=cwd, check=True, capture_output=True, text=True).stdout
+    # On Windows npm is a script that only its full name starts.
+    command = [shutil.which(command[0]), *command[1:]]
+    return subprocess.run(command, cwd=cwd, check=True, capture_output=True, encoding="utf-8").stdout
 
 
 def license_files(folder):
     return [f for f in sorted(folder.iterdir()) if f.is_file() and LICENSE.match(f.name) and f.suffix != ".rs"]
 
 
-metadata = json.loads(
-    output("cargo", "metadata", "--format-version=1", "--locked", "--filter-platform=x86_64-unknown-linux-gnu")
-)
+host = re.search(r"^host: (.+)$", output("rustc", "-vV"), re.M)[1]
+metadata = json.loads(output("cargo", "metadata", "--format-version=1", "--locked", f"--filter-platform={host}"))
 parts = []
 for p in metadata["packages"]:
     if p["source"] is None:
@@ -33,14 +35,14 @@ for p in metadata["packages"]:
         files += license_files(folder / C_SOURCES[p["name"]])
     parts.append((f"{p['name']} {p['version']}", p["license"], files))
 for folder in output("npm", "ls", "--omit=dev", "--all", "--parseable", cwd=desktop).splitlines()[1:]:
-    package = json.loads((Path(folder) / "package.json").read_text())
+    package = json.loads((Path(folder) / "package.json").read_text(encoding="utf-8"))
     parts.append((f"{package['name']} {package['version']}", package.get("license"), license_files(Path(folder))))
 
 target = root / "target/THIRD-PARTY.txt"
 target.parent.mkdir(exist_ok=True)
-with target.open("w") as out:
+with target.open("w", encoding="utf-8") as out:
     for name, license, files in sorted(parts):
         out.write(f"{'=' * 78}\n{name}\nLicense: {license or 'see below'}\n\n")
         for f in files:
-            out.write(f.read_text(errors="replace").strip() + "\n\n")
+            out.write(f.read_text(encoding="utf-8", errors="replace").strip() + "\n\n")
 print(f"{target}: {len(parts)} packages, {sum(not f for _, _, f in parts)} without their own text")

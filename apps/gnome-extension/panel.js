@@ -12,6 +12,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {trySpawn} from 'resource:///org/gnome/shell/misc/util.js';
 
 const PROGRAM = 'pixeltrail-desktop';
+const INSTALL_PAGE = 'https://github.com/MustafArikan/PixelTrail#install';
 const MAP_WIDTH = 340;
 const REFRESH_S = 1;
 const TOOLTIP_DELAY_MS = 250;
@@ -28,7 +29,9 @@ const text = turkish ? {
     start: 'Takibi başlat',
     stop: 'Takibi durdur',
     open: 'Haritayı aç',
-    missing: 'PixelTrail uygulaması bulunamadı',
+    missing: 'Uygulama kurulu değil',
+    missingHint: 'Haritayı PixelTrail uygulaması çizer ve saklar. Önce onu kur.',
+    install: 'Uygulamayı indir',
 } : {
     explored: share => `${share} explored today`,
     untouched: 'No tracks yet today',
@@ -39,7 +42,9 @@ const text = turkish ? {
     start: 'Start tracking',
     stop: 'Stop tracking',
     open: 'Open the map',
-    missing: 'The PixelTrail app was not found',
+    missing: 'The app is not installed',
+    missingHint: 'The PixelTrail app draws and keeps your map. Install it first.',
+    install: 'Get the app',
 };
 
 const percent = new Intl.NumberFormat(locale, {style: 'percent', maximumSignificantDigits: 2});
@@ -55,6 +60,13 @@ const COLORS = new Map([
     [128, [120, 153, 204, 255]],
     [255, [255, 204, 133, 255]],
 ]);
+
+/** The app may be installed or removed while the shell runs. */
+function findProgram() {
+    const local = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', PROGRAM]);
+    return GLib.find_program_in_path(PROGRAM) ??
+        (GLib.file_test(local, GLib.FileTest.IS_EXECUTABLE) ? local : null);
+}
 
 /** Always in the top bar. Hovering tells today's share, clicking shows today's map. */
 export const Indicator = GObject.registerClass(
@@ -92,7 +104,12 @@ class PixelTrailIndicator extends PanelMenu.Button {
             else
                 this._launch('track');
         });
-        this.menu.addAction(text.open, () => this._openWindow());
+        this._open = this.menu.addAction('', () => {
+            if (this._tracking || findProgram())
+                this._openWindow();
+            else
+                Gio.AppInfo.launch_default_for_uri(INSTALL_PAGE, global.create_app_launch_context(0, -1));
+        });
 
         this._tooltip = new St.Label({style_class: 'pixeltrail-tooltip', visible: false});
         Main.layoutManager.addTopChrome(this._tooltip);
@@ -142,7 +159,7 @@ class PixelTrailIndicator extends PanelMenu.Button {
 
     _headlineFor(status) {
         if (!this._tracking)
-            return text.off;
+            return findProgram() ? text.off : text.missing;
         return status?.observed ? text.explored(percent.format(status.observed / status.total)) : text.untouched;
     }
 
@@ -192,11 +209,14 @@ class PixelTrailIndicator extends PanelMenu.Button {
     }
 
     _show(status) {
+        const missing = !this._tracking && !findProgram();
+        this._toggle.visible = !missing;
+        this._open.label.text = missing ? text.install : text.open;
         this._headline.text = this._headlineFor(status);
         const minutes = Math.round((status?.active ?? 0) / 60_000);
         this._facts.text = status
             ? text.facts(text.minutes(Math.floor(minutes / 60), minutes % 60), compact.format(status.distance))
-            : text.offHint;
+            : missing ? text.missingHint : text.offHint;
         this._facts.visible = Boolean(status) || !this._tracking;
         this._map.visible = Boolean(status?.w && status.h);
         if (!this._map.visible)
@@ -213,9 +233,7 @@ class PixelTrailIndicator extends PanelMenu.Button {
     }
 
     _launch(...args) {
-        const local = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', PROGRAM]);
-        const program = GLib.find_program_in_path(PROGRAM) ??
-            (GLib.file_test(local, GLib.FileTest.IS_EXECUTABLE) ? local : null);
+        const program = findProgram();
         try {
             if (!program)
                 throw new Error(text.missing);

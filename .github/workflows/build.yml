@@ -1,0 +1,51 @@
+# Tests and builds the packages for every change; release.yml publishes them.
+name: Build
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  linux:
+    # The oldest supported glibc, so the packages also run on newer distributions.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev
+      - run: cargo test --locked -p pixeltrail-core -p pixeltrail-storage -p pixeltrail-engine
+      - run: scripts/package-linux.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: target/packages/*
+          if-no-files-found: error
+  windows:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: cargo test --locked -p pixeltrail-core -p pixeltrail-storage -p pixeltrail-engine
+        env:
+          # Git's Perl comes first in this shell and cannot build OpenSSL.
+          OPENSSL_SRC_PERL: C:/Strawberry/perl/bin/perl.exe
+      - run: scripts/package-windows.sh
+        env:
+          OPENSSL_SRC_PERL: C:/Strawberry/perl/bin/perl.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: target/packages/*
+          if-no-files-found: error

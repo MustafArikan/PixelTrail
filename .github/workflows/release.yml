@@ -1,4 +1,4 @@
-# Pushing a tag such as v0.1.0 builds the Linux packages and publishes them as a release.
+# Pushing a tag such as v0.1.1 builds all packages and publishes them as a release.
 name: Release
 on:
   push:
@@ -6,19 +6,24 @@ on:
 permissions:
   contents: write
 jobs:
-  linux:
-    # The oldest supported glibc, so the packages also run on newer distributions.
+  version:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
       - name: The tag matches the app's version
         run: test "$GITHUB_REF_NAME" = "v$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)"
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libdbus-1-dev
-      - run: cargo test --locked -p pixeltrail-core -p pixeltrail-storage -p pixeltrail-engine
-      - run: scripts/package-linux.sh
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes target/packages/*
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - run: cd packages && sha256sum pixeltrail-* > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes packages/*
         env:
           GH_TOKEN: ${{ github.token }}

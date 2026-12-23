@@ -15,5 +15,4 @@ cp "target/release/bundle/deb/PixelTrail_${version}_amd64.deb" "$out/pixeltrail-
 rm -f "$out/pixeltrail-gnome-extension.zip"
 (cd apps/gnome-extension && python3 -m zipfile -c "$out/pixeltrail-gnome-extension.zip" ./*)
 cp packaging/arch/PKGBUILD "$out/PKGBUILD"
-(cd "$out" && sha256sum pixeltrail-* > SHA256SUMS)
 ls -l "$out"
