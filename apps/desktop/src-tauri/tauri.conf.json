@@ -21,6 +21,7 @@
     "active": true,
     "targets": ["nsis", "rpm"],
     "category": "Utility",
+    "license": "MIT",
     "shortDescription": "Maps where your cursor has been, privately on this computer",
     "linux": {
       "rpm": {

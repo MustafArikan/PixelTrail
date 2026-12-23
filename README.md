@@ -196,7 +196,7 @@ Build commands and a dedicated contribution guide will follow when the applicati
 
 ## License
 
-A license has not been selected yet, and this repository currently has no `LICENSE` file. Public visibility alone does not grant an open-source license. Licensing terms should be established before reusing or distributing the code.
+[MIT](LICENSE)
 
 ---
 
