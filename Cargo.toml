@@ -1,0 +1,15 @@
+[workspace]
+members = ["crates/core", "crates/storage", "crates/engine", "crates/platform-windows", "apps/desktop/src-tauri"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[workspace.dependencies]
+pixeltrail-core = { path = "crates/core" }
+pixeltrail-engine = { path = "crates/engine" }
+pixeltrail-storage = { path = "crates/storage" }
+pixeltrail-platform-windows = { path = "crates/platform-windows" }

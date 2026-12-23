@@ -7,7 +7,7 @@
 A desktop app in development for turning mouse movement into exploration maps, heatmaps, and replayable trails — with data stored on your device.
 
 ![Status: early development](https://img.shields.io/badge/status-early_development-eab308?style=flat-square)
-![First target: Windows 11 x64](https://img.shields.io/badge/first_target-Windows_11_x64-2563eb?style=flat-square)
+![First targets: Windows 11 and GNOME on Wayland](https://img.shields.io/badge/first_targets-Windows_11_%7C_GNOME_Wayland-2563eb?style=flat-square)
 ![Planned engine: Rust](https://img.shields.io/badge/planned_engine-Rust-dea584?style=flat-square)
 ![Planned desktop shell: Tauri 2](https://img.shields.io/badge/planned_desktop-Tauri_2-24c8db?style=flat-square)
 
@@ -18,7 +18,7 @@ A desktop app in development for turning mouse movement into exploration maps, h
 ---
 
 > [!IMPORTANT]
-> **PixelTrail is currently a project blueprint and directory scaffold.** There is no runnable application, installer, or published performance benchmark yet. The features and architecture below describe the intended product.
+> **PixelTrail is an early prototype.** Exploration maps, heatmaps, replay, deletion, encrypted storage and the GNOME top bar menu work in testing on GNOME 51 (Wayland). The Windows code is written but has not been run on Windows yet. Achievements, export and signed updates do not exist yet.
 
 ## The idea
 
@@ -60,7 +60,7 @@ The implementation is planned around these defaults:
 - **Your history stays local.** No account, cloud synchronization, or telemetry is planned for the initial product.
 - **Movement only.** No keystrokes, screenshots, window titles, URLs, clipboard contents, or click contents are collected.
 - **Replay is optional.** Detailed replay recording starts disabled; when enabled, its default retention is 30 days.
-- **Encrypted storage.** Local history will use SQLCipher, with the Windows data key protected through DPAPI.
+- **Encrypted storage.** Local history will use SQLCipher, with its key kept in the operating system's credential store.
 - **Clear deletion controls.** Removing a day will also update the maps, summaries, and achievements derived from it.
 - **Separate choices for startup and updates.** Automatic startup and update checks will be optional and disabled by default.
 
@@ -70,12 +70,31 @@ These are implementation requirements, not claims about protections already ship
 
 | Available now | Still to build |
 |---|---|
-| Detailed implementation roadmap | Rust tracking engine and Windows capture layer |
-| Initial project directory structure | Encrypted storage and recovery |
-| Architecture and product requirements | Desktop interface, maps, and replay |
-| Defined acceptance criteria | Automated tests, benchmarks, and installers |
+| Rust tracking engine with observed and estimated coverage | Achievements and weekly or monthly summaries |
+| GNOME/Wayland capture and a top bar menu with today's map | Verification of the Windows capture on real devices |
+| Encrypted local history (SQLCipher), deletable by day | Exporting and restoring data |
+| Desktop window: live map, time and movement heatmaps, optional replay | Windows installer build and signed updates |
+| RPM package | |
 
-**Can I install or run it today?** Not yet. This repository does not contain build manifests or application source code. Build and installation instructions will be added once the first working prototype exists.
+### Run it on Fedora with GNOME 51
+
+Requires Rust, Node 22, and `sudo dnf install webkit2gtk4.1-devel openssl-devel`.
+
+```bash
+scripts/install-gnome-extension.sh   # then log out and back in
+gnome-extensions enable pixeltrail@mustafarikan.dev
+
+cd apps/desktop
+npm install
+npx tauri build --no-bundle
+../../target/release/pixeltrail-desktop
+```
+
+`npx tauri build --bundles rpm` builds a package that contains the app and the extension.
+
+The command line works without the window: `cargo run -p pixeltrail-engine -- track`, `stop`, `status`, or `map <dir>`.
+
+On Windows, building the encrypted database also needs Visual Studio Build Tools and [Strawberry Perl](https://strawberryperl.com/).
 
 ## Roadmap
 
@@ -97,7 +116,7 @@ The full [implementation roadmap](roadmap.md) contains step-by-step tasks, depen
 | **Windows 11 x64** | First prototype and first complete release |
 | **macOS** | Later milestone, including permissions and Retina display validation |
 | **Linux / X11** | Later milestone, with explicitly labeled position sampling |
-| **Linux / Wayland** | Support will depend on verified compositor integrations; universal background tracking is not promised |
+| **Linux / Wayland** | GNOME 51 prototype through a Shell extension; other compositors are not supported |
 
 No platform is supported by a runnable release yet. Windows ARM64 and older Windows versions are outside the initial support target.
 
@@ -129,7 +148,7 @@ Slow disk writes or a busy interface must not block the mouse callback. Queues a
 | Exploration maps | Tiled bitsets: compact grids with one bit per pixel |
 | Movement compression | Delta encoding and Zstandard |
 | Local database | SQLCipher through `rusqlite` |
-| Windows key protection | DPAPI |
+| Key protection | Secret Service (Linux), Credential Manager (Windows) |
 | Engine–UI communication | Access-restricted Windows named pipes |
 | Verification | Rust tests and benchmarks, UI tests, and real Windows device testing |
 
@@ -137,10 +156,11 @@ Dependency versions will be pinned when the build environment is established. Pe
 
 ## Repository layout
 
-The directories below are currently placeholders for the planned implementation.
+Some directories are still placeholders for the planned implementation.
 
 ```text
 PixelTrail/
+├── apps/gnome-extension/  # Reports the cursor on GNOME/Wayland
 ├── apps/desktop/
 │   ├── src/               # React interface
 │   └── src-tauri/         # Tauri shell and engine bridge

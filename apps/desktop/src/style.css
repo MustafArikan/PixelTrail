@@ -1,0 +1,498 @@
+:root {
+    --field: #ccdeed;
+    --desk: #d9c9b4;
+    --ink: #0c2a36;
+    --ink-soft: #2f4a55;
+    --walked: #0d2b38;
+    --guessed: #5c8cb3;
+    --ramp: linear-gradient(90deg, #f2f7fa, #8cc4db 45%, #05384f);
+    --panel: #f6fafc;
+    --line: #0c2a3626;
+    --pole: #c93f1c;
+    --pole-deep: #a93213;
+    --on-pole: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --field: #09111d;
+    --desk: #17110f;
+        --ink: #eef5fa;
+        --ink-soft: #a7bbcc;
+        --walked: #ffcc85;
+        --guessed: #7899cc;
+        --ramp: linear-gradient(90deg, #2c4160, #1f6f8a 45%, #ccfaff);
+        --panel: #14202f;
+        --line: #eef5fa26;
+        --pole: #ff7a45;
+        --pole-deep: #ff9467;
+        --on-pole: #230c02;
+    }
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+}
+
+body {
+    background: var(--field);
+    color: var(--ink);
+    font: 480 1rem/1.5 'National Park Variable', sans-serif;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    user-select: none;
+}
+
+/* The room fills the window; words lie on the wall and on the desk. */
+main {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100vh;
+}
+
+.map,
+.map canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.map canvas:last-of-type {
+    cursor: grab;
+    touch-action: none;
+}
+
+.map canvas:last-of-type:active {
+    cursor: grabbing;
+}
+
+.meter {
+    position: absolute;
+    top: 4rem;
+    left: 2rem;
+}
+
+header,
+footer {
+    position: relative;
+    z-index: 0;
+    display: flex;
+    flex-wrap: wrap;
+    pointer-events: none;
+}
+
+/* Keeps words readable when tracks run below them. */
+header::before,
+footer::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 -2.5rem;
+    background: linear-gradient(var(--field), transparent);
+    opacity: 0.85;
+}
+
+footer::before {
+    inset: -5rem 0 0;
+    background: linear-gradient(transparent, var(--desk) 45%);
+}
+
+header > *,
+footer button,
+footer .replay {
+    pointer-events: auto;
+}
+
+header {
+    align-items: center;
+    gap: 0.75rem 2.5rem;
+    padding: 1.4rem 2.25rem 0;
+}
+
+footer {
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem 3rem;
+    padding: 0 2.25rem 2rem;
+}
+
+.tools {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+    margin-left: auto;
+}
+
+.summary {
+    flex: 1 1 22rem;
+    max-width: 46rem;
+}
+
+h1 {
+    font-size: clamp(1.9rem, 4.6vw, 3.6rem);
+    font-weight: 780;
+    line-height: 1.02;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+
+.summary p,
+.record p {
+    margin-top: 0.6rem;
+    color: var(--ink-soft);
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1.5rem;
+}
+
+.key::before {
+    content: '';
+    display: inline-block;
+    width: 1.4em;
+    height: 0.35em;
+    margin-right: 0.55em;
+    border-radius: 1em;
+    vertical-align: 0.18em;
+    background: var(--walked);
+}
+
+.key.guessed::before {
+    background: var(--guessed);
+}
+
+.legend:has(.ramp) {
+    gap: 0.7rem;
+}
+
+.ramp {
+    width: 9rem;
+    height: 0.5rem;
+    border-radius: 1em;
+    background: var(--ramp);
+    box-shadow: 0 0 0 1px var(--line);
+}
+
+.summary .notice,
+.notice {
+    color: var(--ink);
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.record {
+    display: grid;
+    justify-items: end;
+    gap: 0.6rem;
+}
+
+.record p {
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+button,
+select {
+    font: inherit;
+    color: inherit;
+}
+
+button:not(:disabled),
+select,
+label:has(input:not(:disabled)) {
+    cursor: pointer;
+}
+
+.plain {
+    padding: 0.3rem 0;
+    border: 0;
+    background: none;
+    font-weight: 600;
+    text-decoration: underline 1px;
+    text-underline-offset: 0.3em;
+}
+
+.plain:hover {
+    text-decoration-thickness: 2px;
+}
+
+.primary,
+.danger {
+    padding: 0.8rem 1.6rem;
+    border: 0;
+    border-radius: 5px;
+    background: var(--pole);
+    color: var(--on-pole);
+    font-weight: 750;
+    transition: transform 0.12s, background 0.12s;
+}
+
+.primary:hover:not(:disabled),
+.danger:hover:not(:disabled) {
+    background: var(--pole-deep);
+}
+
+.primary:active:not(:disabled) {
+    transform: translateY(2px);
+}
+
+.record .primary {
+    min-width: 12rem;
+    font-size: 1.1rem;
+}
+
+.primary.on {
+    background: var(--ink);
+    color: var(--field);
+}
+
+.primary.on:hover:not(:disabled) {
+    background: var(--ink-soft);
+}
+
+:disabled {
+    opacity: 0.55;
+}
+
+select {
+    appearance: none;
+    padding: 0.3rem 1.3rem 0.3rem 0;
+    border: 0;
+    border-bottom: 1px solid var(--ink);
+    border-radius: 0;
+    background: linear-gradient(45deg, #0000 50%, var(--ink) 50%) right 0.35rem center / 0.35rem 0.35rem no-repeat,
+        linear-gradient(-45deg, #0000 50%, var(--ink) 50%) right 0 center / 0.35rem 0.35rem no-repeat;
+    font-weight: 600;
+}
+
+option {
+    background: var(--panel);
+    color: var(--ink);
+}
+
+fieldset {
+    display: flex;
+    gap: 1.25rem;
+    padding: 0;
+    border: 0;
+}
+
+legend,
+fieldset input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+fieldset label {
+    padding: 0.3rem 0;
+    border-bottom: 3px solid transparent;
+    color: var(--ink-soft);
+    font-weight: 600;
+}
+
+fieldset label:hover {
+    color: var(--ink);
+}
+
+fieldset label:has(:checked) {
+    border-color: var(--pole);
+    color: var(--ink);
+    font-weight: 750;
+}
+
+.replay {
+    width: 100%;
+}
+
+.profile {
+    position: relative;
+    height: 5.5rem;
+}
+
+.profile svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.profile path {
+    fill: var(--guessed);
+    opacity: 0.45;
+}
+
+.profile .walked {
+    fill: var(--walked);
+    opacity: 0.95;
+}
+
+.pole {
+    position: absolute;
+    top: -0.75rem;
+    bottom: 0;
+    width: 3px;
+    margin-left: -1.5px;
+    border-radius: 3px 3px 0 0;
+    background: var(--pole);
+}
+
+.profile input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+}
+
+.profile:has(:focus-visible) {
+    outline: 3px solid var(--ink);
+    outline-offset: 6px;
+}
+
+.transport {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.75rem;
+    margin-top: 1rem;
+}
+
+.transport output {
+    min-width: 6rem;
+    font-size: 1.5rem;
+    font-weight: 750;
+}
+
+.transport .plain {
+    margin-left: auto;
+}
+
+.check,
+.switch {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+input[type='checkbox'] {
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: var(--pole);
+}
+
+dialog {
+    width: min(34rem, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
+    margin: auto;
+    padding: 1.75rem 2rem 2rem;
+    border: 0;
+    border-radius: 10px;
+    background: var(--panel);
+    color: var(--ink);
+    box-shadow: 0 30px 80px #04101c66;
+}
+
+dialog::backdrop {
+    background: #04101c73;
+}
+
+h2 {
+    margin-bottom: 1.25rem;
+    font-size: 1.75rem;
+    font-weight: 780;
+    line-height: 1.1;
+}
+
+.switch {
+    align-items: start;
+}
+
+.switch input {
+    flex: none;
+    margin-top: 0.25rem;
+}
+
+.switch small {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 0.925rem;
+}
+
+dialog ul {
+    margin: 1.25rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+dialog > .primary {
+    margin-top: 1.25rem;
+}
+
+dialog li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+    min-height: 4.75rem;
+    border-top: 1px solid var(--line);
+}
+
+dialog li p {
+    color: var(--ink-soft);
+    font-size: 0.925rem;
+}
+
+.confirm {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.danger {
+    padding: 0.5rem 1rem;
+}
+
+@media (max-width: 760px) {
+    header,
+    footer {
+        padding-inline: 1.25rem;
+    }
+
+    header {
+        gap: 0.5rem 1.75rem;
+    }
+
+    .tools {
+        margin-left: 0;
+    }
+
+    .record {
+        justify-items: start;
+    }
+}
+
+:focus-visible,
+fieldset label:has(:focus-visible) {
+    outline: 3px solid var(--ink);
+    outline-offset: 3px;
+}
+
+.map canvas:focus-visible {
+    outline-offset: -4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition: none !important;
+    }
+}

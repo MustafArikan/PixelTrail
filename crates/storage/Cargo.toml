@@ -1,0 +1,22 @@
+[package]
+name = "pixeltrail-storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pixeltrail-core.workspace = true
+getrandom = { version = "0.3", features = ["std"] }
+keyring = "4.2"
+zeroize = "1"
+
+[target.'cfg(not(windows))'.dependencies]
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher"] }
+
+# Windows has no system OpenSSL; building it needs Strawberry Perl.
+[target.'cfg(windows)'.dependencies]
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,22 @@
+.pixeltrail-tooltip {
+    background-color: #14202f;
+    color: #eef5fa;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-weight: bold;
+}
+
+.pixeltrail-today {
+    spacing: 12px;
+    width: 340px;
+    padding: 6px 4px;
+}
+
+.pixeltrail-headline {
+    font-size: 1.45em;
+    font-weight: 800;
+}
+
+.pixeltrail-facts {
+    font-feature-settings: "tnum";
+}

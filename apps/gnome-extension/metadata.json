@@ -1,0 +1,7 @@
+{
+  "uuid": "pixeltrail@mustafarikan.dev",
+  "name": "PixelTrail",
+  "description": "Reports cursor positions to the local PixelTrail engine, only while the engine is tracking.",
+  "url": "https://github.com/MustafArikan/PixelTrail",
+  "shell-version": ["51"]
+}
