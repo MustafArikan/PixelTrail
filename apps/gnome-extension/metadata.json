@@ -1,7 +1,7 @@
 {
   "uuid": "pixeltrail@mustafarikan.dev",
   "name": "PixelTrail",
-  "description": "Shows today's cursor map in the top bar and reports cursor positions to the PixelTrail app on this computer, only while you are tracking. Nothing is sent over the network.\n\nNeeds the PixelTrail app: https://github.com/MustafArikan/PixelTrail#install",
+  "description": "See where your cursor has been today, right from the top bar.\n\nPixelTrail draws your monitors and laptop as a small map and fills in the places your cursor visits. Hover over the icon for today's share, or click it to see the map, start or stop tracking, and open the full app.\n\nThis extension needs the PixelTrail desktop app, which records and stores the history:\nhttps://github.com/MustafArikan/PixelTrail#install\n\nPrivacy:\n* Cursor positions and the monitor layout, including monitor model and serial number, are passed to the app on this computer, only while tracking is on.\n* Nothing is recorded on the lock screen.\n* No keystrokes, clicks, window titles or screenshots are collected.\n* Nothing is sent over the network. The app keeps your history encrypted on your computer.",
   "url": "https://github.com/MustafArikan/PixelTrail",
   "shell-version": ["50", "51"]
 }

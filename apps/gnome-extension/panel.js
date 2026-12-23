@@ -3,6 +3,7 @@ import Cogl from 'gi://Cogl';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -80,6 +81,7 @@ class PixelTrailIndicator extends PanelMenu.Button {
         this._headline = new St.Label({style_class: 'pixeltrail-headline'});
         this._map = new Clutter.Actor({visible: false});
         this._facts = new St.Label({style_class: 'pixeltrail-facts'});
+        this._facts.clutter_text.set({line_wrap: true, ellipsize: Pango.EllipsizeMode.NONE});
         for (const child of [this._headline, this._map, this._facts])
             today.add_child(child);
         item.add_child(today);
