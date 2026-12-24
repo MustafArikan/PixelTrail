@@ -17,7 +17,7 @@ PixelTrail turns your mouse movement into a map of your screens: where you have 
 - **Map:** your real monitors on a desk, filling in as the cursor visits new places.
 - **Heatmaps:** where the cursor rests, and where it moves the most.
 - **Replay:** play back a day. Off until you turn it on.
-- **Top bar menu on GNOME:** today's map, one click away.
+- **Top bar menu on GNOME, icon next to the clock on Windows:** today's map, one click away.
 
 <img src="docs/screenshots/top-bar.png" width="480" alt="The top bar menu with today's share, a small map, and buttons to stop tracking and open the map">
 
@@ -31,7 +31,7 @@ PixelTrail is young. Expect rough edges, and please [report them](https://github
 | Ubuntu 26.04, 26.10, Debian unstable | Installs; little tested | [Two commands](#ubuntu-and-debian) |
 | openSUSE Tumbleweed | Installs; little tested | [One command](#opensuse-tumbleweed) |
 | Arch Linux | Installs; little tested | [Three commands](#arch-linux) |
-| Windows 11 | Preview; not tested yet | [Installer](#windows) |
+| Windows 11 | Preview; little tested | [Installer](#windows) |
 
 On Linux you need the **GNOME desktop, version 50 or 51**, on Wayland. `gnome-shell --version` shows yours. KDE Plasma, Hyprland, Sway and other desktops do not work. All packages are for 64-bit Intel and AMD processors.
 
@@ -89,11 +89,11 @@ The PixelTrail icon appears in the top bar.
 2. Run it. The installer is not signed, so Windows may warn you. To continue, choose **More info**, then **Run anyway**.
 3. Open **PixelTrail** from the Start menu.
 
-There is no icon next to the clock yet, and laptops are drawn as monitors.
+The PixelTrail icon appears next to the clock, bright while tracking. Windows may keep it behind the **^** arrow; drag it out to always see it. Click it for today's map, or right-click it to stop tracking and quit.
 
 ## First steps
 
-1. Choose **Start tracking** in the window, or in the top bar menu on GNOME.
+1. Choose **Start tracking** in the window, in the top bar menu on GNOME, or from the icon next to the clock on Windows.
 2. Move your mouse and watch the map fill in.
 3. Close the window whenever you like. Tracking continues until you choose **Stop tracking** or log out.
 

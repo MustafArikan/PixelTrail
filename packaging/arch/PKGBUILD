@@ -1,6 +1,6 @@
 # Maintainer: Mustafa Arıkan <137184549+MustafArikan@users.noreply.github.com>
 pkgname=pixeltrail-bin
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc='Maps where your cursor has been, privately on this computer'
 arch=(x86_64)

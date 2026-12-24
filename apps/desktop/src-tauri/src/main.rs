@@ -3,16 +3,22 @@
 mod history;
 mod live;
 mod recorder;
+#[cfg(windows)]
+mod tray;
 
 use std::sync::{Mutex, MutexGuard};
 
-use history::{History, Snapshot};
+use history::{History, Snapshot, Today};
 use pixeltrail_core::Metric;
 use pixeltrail_storage::Deletion;
-use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody, Response};
+use tauri::{AppHandle, Manager, State, WebviewWindowBuilder};
 
 type Shared<'a> = State<'a, Mutex<History>>;
+
+/// Its own view, because the window may be showing another day.
+#[derive(Default)]
+struct Menu(Mutex<History>);
 
 fn text(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -26,6 +32,23 @@ fn lock<'a>(state: &'a Shared<'_>) -> Result<MutexGuard<'a, History>, String> {
 #[tauri::command(async)]
 fn snapshot(state: Shared<'_>, period: Option<String>) -> Result<Snapshot, String> {
     lock(&state)?.snapshot(period).map_err(text)
+}
+
+#[tauri::command(async)]
+fn today(menu: State<'_, Menu>, width: u32) -> Result<Today, String> {
+    menu.0.lock().map_err(text)?.today(width).map_err(text)
+}
+
+/// Shows the window, which may have been closed. Not for the main thread, where building one hangs.
+#[tauri::command(async)]
+fn open_map(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("main") {
+        window.unminimize().map_err(text)?;
+        return window.set_focus().map_err(text);
+    }
+    let config = &app.config().app.windows[0];
+    let window = WebviewWindowBuilder::from_config(&app, config).and_then(|b| b.build());
+    window.map(drop).map_err(text)
 }
 
 #[tauri::command(async)]
@@ -57,20 +80,21 @@ fn set_replay(state: Shared<'_>, enabled: bool) -> Result<(), String> {
 
 /// `what` is "replay", "everything" or a day.
 #[tauri::command(async)]
-fn delete_history(state: Shared<'_>, what: &str) -> Result<(), String> {
+fn delete_history(state: Shared<'_>, menu: State<'_, Menu>, what: &str) -> Result<(), String> {
     let what = match what {
         "replay" => Deletion::Replay,
         "everything" => Deletion::Everything,
         day => Deletion::Day(day),
     };
     let mut history = lock(&state)?;
-    // Drops the open connection and every cached map.
+    // Drops the open connections and every cached map.
     *history = History::default();
+    *menu.0.lock().map_err(text)? = History::default();
     recorder::while_stopped(|storage| storage.delete(what)).map_err(text)
 }
 
 #[tauri::command]
-fn watch_live(app: tauri::AppHandle, channel: Channel<InvokeResponseBody>) {
+fn watch_live(app: AppHandle, channel: Channel<InvokeResponseBody>) {
     live::watch(app, channel);
 }
 
@@ -93,10 +117,21 @@ fn main() {
         }
         return;
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        // Opening the app again shows the window of the one next to the clock.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            tray::open_map(app);
+        }))
+        .setup(|app| Ok(tray::create(app.handle())?));
+    builder
         .manage(Mutex::new(History::default()))
+        .manage(Menu::default())
         .invoke_handler(tauri::generate_handler![
             snapshot,
+            today,
+            open_map,
             tracks,
             heat,
             trail,
@@ -106,6 +141,16 @@ fn main() {
             start_tracking,
             stop_tracking
         ])
-        .run(tauri::generate_context!())
-        .expect("cannot open the PixelTrail window");
+        .build(tauri::generate_context!())
+        .expect("cannot open the PixelTrail window")
+        .run(|_app, _event| {
+            // Without windows the app lives on next to the clock, until it is told to quit.
+            #[cfg(windows)]
+            if let tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } = _event
+            {
+                api.prevent_exit();
+            }
+        });
 }

@@ -32,6 +32,28 @@ struct MonitorView {
     distance_px: u64,
 }
 
+/// Today's numbers and small map, for the menu next to the clock.
+#[derive(Serialize, Default)]
+pub struct Today {
+    tracking: bool,
+    observed: u64,
+    total: u64,
+    active_ms: u64,
+    distance_px: u64,
+    width: u32,
+    height: u32,
+    /// See [`map::preview`].
+    map: Vec<u8>,
+}
+
+impl Today {
+    /// Explored share, if anything was.
+    #[cfg(windows)]
+    pub fn share(&self) -> Option<f64> {
+        (self.observed > 0).then(|| self.observed as f64 / self.total as f64)
+    }
+}
+
 /// Read side of the stored history, cached between refreshes.
 #[derive(Default)]
 pub struct History {
@@ -83,6 +105,40 @@ impl History {
                 None => false,
             },
             monitors,
+        })
+    }
+
+    pub fn today(&mut self, width: u32) -> Result<Today> {
+        if self.storage.is_none() {
+            self.storage = open_existing()?;
+        }
+        let tracking = capture::is_running()?;
+        let Some(storage) = &self.storage else {
+            return Ok(Today {
+                tracking,
+                ..Today::default()
+            });
+        };
+        let today = storage.today()?;
+        let monitors = self.snapshot(Some(today))?.monitors;
+        let Some(v) = self.view.as_ref() else {
+            return Ok(Today {
+                tracking,
+                ..Today::default()
+            });
+        };
+        let places: Vec<_> = monitors.iter().map(|m| m.place).collect();
+        let (width, height, map) = map::preview(&places, &v.maps.coverage, width.min(1024));
+        let sum = |f: fn(&MonitorView) -> u64| monitors.iter().map(f).sum();
+        Ok(Today {
+            tracking,
+            observed: sum(|m| m.observed),
+            total: sum(|m| u64::from(m.width_px) * u64::from(m.height_px)),
+            active_ms: sum(|m| m.active_ms),
+            distance_px: sum(|m| m.distance_px),
+            width,
+            height,
+            map,
         })
     }
 

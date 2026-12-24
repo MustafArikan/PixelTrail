@@ -27,6 +27,18 @@ export interface Snapshot {
     monitors: Monitor[];
 }
 
+/** Today's numbers and a small picture of the displays, whose bytes `Menu` colours. */
+export interface Today {
+    tracking: boolean;
+    observed: number;
+    total: number;
+    active_ms: number;
+    distance_px: number;
+    width: number;
+    height: number;
+    map: number[];
+}
+
 export type Metric = 'dwell' | 'distance';
 
 /** Positions in recorded order; `time` is in milliseconds after `base`. */
@@ -59,6 +71,8 @@ function readTrail(buffer: ArrayBuffer, offset: number, base: number): Trail {
 
 /** `period` is a day, or null for all days. Maps requested afterwards belong to it. */
 export const getSnapshot = (period: string | null) => invoke<Snapshot>('snapshot', {period});
+export const getToday = (width: number) => invoke<Today>('today', {width});
+export const openMap = () => invoke<void>('open_map');
 export const startTracking = () => invoke<void>('start_tracking');
 export const stopTracking = () => invoke<void>('stop_tracking');
 export const setReplay = (enabled: boolean) => invoke<void>('set_replay', {enabled});

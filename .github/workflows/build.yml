@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: cargo test --locked -p pixeltrail-core -p pixeltrail-storage -p pixeltrail-engine
+      - run: cargo test --locked -p pixeltrail-core -p pixeltrail-storage -p pixeltrail-engine -p pixeltrail-platform-windows
         env:
           # Git's Perl comes first in this shell and cannot build OpenSSL.
           OPENSSL_SRC_PERL: C:/Strawberry/perl/bin/perl.exe

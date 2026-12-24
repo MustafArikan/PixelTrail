@@ -496,3 +496,42 @@ fieldset label:has(:focus-visible) {
         transition: none !important;
     }
 }
+
+/* The small window above the icon next to the clock on Windows. */
+.menu {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    height: 100vh;
+    padding: 1rem;
+    background: var(--panel);
+}
+
+.menu h1 {
+    font-size: 1.4rem;
+}
+
+.menu canvas {
+    width: 100%;
+    min-height: 0;
+    object-fit: contain;
+}
+
+.menu button {
+    margin-inline: -0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+}
+
+.menu p + button {
+    margin-top: auto;
+}
+
+.menu button:hover {
+    background: var(--line);
+}

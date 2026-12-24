@@ -3,12 +3,13 @@ members = ["crates/core", "crates/storage", "crates/engine", "crates/platform-wi
 resolver = "3"
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.89"
 publish = false
 
 [workspace.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
 pixeltrail-core = { path = "crates/core" }
 pixeltrail-engine = { path = "crates/engine" }
 pixeltrail-storage = { path = "crates/storage" }

@@ -1,14 +1,17 @@
-//! Windows capture: a low-level mouse hook on its own message loop.
+//! Windows capture: a low-level mouse hook on its own message loop, and a timer for when it is silent.
 #![cfg(windows)]
+
+mod display;
 
 use std::cell::RefCell;
 use std::io;
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use pixeltrail_core::{Event, Layout, Monitor, Sample};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 use windows_sys::Win32::Graphics::Gdi::{
     DISPLAY_DEVICEW, EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR,
     MONITORINFO, MONITORINFOEXW,
@@ -18,24 +21,32 @@ use windows_sys::Win32::System::RemoteDesktop::{
     NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification,
 };
 use windows_sys::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE, SetThreadDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW, GetCursorPos,
     GetMessageW, HHOOK, MSLLHOOKSTRUCT, PBT_APMSUSPEND, PostMessageW, PostQuitMessage,
-    RegisterClassW, SetWindowsHookExW, UnhookWindowsHookEx, WH_MOUSE_LL, WM_CLOSE, WM_DESTROY,
-    WM_DISPLAYCHANGE, WM_MOUSEMOVE, WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WNDCLASSW,
-    WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+    RegisterClassW, SetTimer, SetWindowsHookExW, UnhookWindowsHookEx, WH_MOUSE_LL, WM_CLOSE,
+    WM_DESTROY, WM_DISPLAYCHANGE, WM_MOUSEMOVE, WM_POWERBROADCAST, WM_TIMER, WM_WTSSESSION_CHANGE,
+    WNDCLASSW, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
+
+pub use display::{Panel, panels};
 
 const EDD_GET_DEVICE_INTERFACE_NAME: u32 = 1;
 
 const CLASS_NAME: &str = "PixelTrailCapture\0";
 
+const POLL_MS: u32 = 16;
+/// While the hook works, the timer must not add positions that lag behind it.
+const HOOK_SILENT: Duration = Duration::from_millis(100);
+
 struct Capture {
     sink: Box<dyn FnMut(Event)>,
     started: Instant,
     locked: bool,
+    last: Option<(f64, f64)>,
+    hooked: Option<Instant>,
 }
 
 thread_local! {
@@ -57,13 +68,16 @@ pub fn run(sink: impl FnMut(Event) + 'static) -> io::Result<()> {
     // SAFETY: plain Win32 calls; pointers refer to locals that outlive each call.
     unsafe {
         // Must precede every window and hook, or coordinates arrive scaled.
-        if SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) == 0 {
+        // Only this thread: the process setting fails when a compatibility option already chose one.
+        if SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE).is_null() {
             return Err(io::Error::last_os_error());
         }
         CAPTURE.set(Some(Capture {
             sink: Box::new(sink),
             started: Instant::now(),
             locked: false,
+            last: None,
+            hooked: None,
         }));
 
         let instance = GetModuleHandleW(null());
@@ -101,6 +115,10 @@ pub fn run(sink: impl FnMut(Event) + 'static) -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
         let _hook = Hook(hook);
+        // Windows may stop calling the hook without telling, so the cursor is also read directly.
+        if SetTimer(window, 1, POLL_MS, None) == 0 {
+            return Err(io::Error::last_os_error());
+        }
 
         let mut message = zeroed();
         loop {
@@ -141,6 +159,13 @@ pub fn stop() -> io::Result<()> {
     Ok(())
 }
 
+/// Whether Windows itself speaks Turkish to this user.
+pub fn turkish() -> bool {
+    const LANG_TURKISH: u16 = 0x1f;
+    // SAFETY: no arguments; the low ten bits are the language.
+    unsafe { GetUserDefaultUILanguage() & 0x3ff == LANG_TURKISH }
+}
+
 /// The cursor in desktop coordinates, for a window that shows it live.
 pub fn cursor() -> Option<(f64, f64)> {
     let mut point = POINT { x: 0, y: 0 };
@@ -165,13 +190,8 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
         // SAFETY: for WH_MOUSE_LL with code >= 0, lparam points to this struct.
         let point = unsafe { (*(lparam as *const MSLLHOOKSTRUCT)).pt };
         with_capture(|c| {
-            if !c.locked {
-                (c.sink)(Event::Motion(Sample {
-                    time_us: c.started.elapsed().as_micros() as u64,
-                    x: f64::from(point.x),
-                    y: f64::from(point.y),
-                }));
-            }
+            c.hooked = Some(Instant::now());
+            c.motion((point.x.into(), point.y.into()));
         });
     }
     // SAFETY: forwards exactly what Windows passed in; input is never blocked.
@@ -186,6 +206,14 @@ unsafe extern "system" fn window_proc(
 ) -> LRESULT {
     match (message, wparam as u32) {
         (WM_DISPLAYCHANGE, _) => send_layout(),
+        (WM_TIMER, _) => with_capture(|c| {
+            if c.hooked.is_none_or(|at| at.elapsed() > HOOK_SILENT)
+                && let Some(position) = cursor()
+                && c.last != Some(position)
+            {
+                c.motion(position);
+            }
+        }),
         // SAFETY: ends the message loop of this thread.
         (WM_DESTROY, _) => unsafe { PostQuitMessage(0) },
         (WM_POWERBROADCAST, PBT_APMSUSPEND) => with_capture(|c| c.gap("suspend")),
@@ -201,6 +229,18 @@ unsafe extern "system" fn window_proc(
 }
 
 impl Capture {
+    fn motion(&mut self, (x, y): (f64, f64)) {
+        if self.locked {
+            return;
+        }
+        self.last = Some((x, y));
+        (self.sink)(Event::Motion(Sample {
+            time_us: self.started.elapsed().as_micros() as u64,
+            x,
+            y,
+        }));
+    }
+
     fn gap(&mut self, reason: &str) {
         (self.sink)(Event::Gap {
             reason: reason.into(),
@@ -210,6 +250,14 @@ impl Capture {
 }
 
 fn send_layout() {
+    let monitors = monitors();
+    with_capture(|c| match Layout::new(monitors) {
+        Ok(layout) => (c.sink)(Event::Layout(layout)),
+        Err(_) => c.gap("layout-unavailable"),
+    });
+}
+
+fn monitors() -> Vec<Monitor> {
     let mut monitors: Vec<Monitor> = Vec::new();
     // SAFETY: the callback only runs during this call, while `monitors` is alive.
     unsafe {
@@ -220,10 +268,7 @@ fn send_layout() {
             &raw mut monitors as LPARAM,
         );
     }
-    with_capture(|c| match Layout::new(monitors) {
-        Ok(layout) => (c.sink)(Event::Layout(layout)),
-        Err(_) => c.gap("layout-unavailable"),
-    });
+    monitors
 }
 
 unsafe extern "system" fn add_monitor(handle: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> i32 {
@@ -264,4 +309,25 @@ unsafe extern "system" fn add_monitor(handle: HMONITOR, _: HDC, _: *mut RECT, da
 fn wide(text: &[u16]) -> String {
     let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
     String::from_utf16_lossy(&text[..end])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SetCursorPos;
+
+    #[test]
+    fn a_moved_cursor_is_reported() {
+        let (events, received) = mpsc::channel();
+        std::thread::spawn(move || run(move |event| drop(events.send(event))));
+        let wait = Duration::from_secs(5);
+        assert!(matches!(received.recv_timeout(wait), Ok(Event::Layout(_))));
+        for target in [(40, 50), (90, 70)] {
+            // SAFETY: no pointers.
+            assert_ne!(unsafe { SetCursorPos(target.0, target.1) }, 0);
+            let there = |e: &Event| matches!(e, Event::Motion(s) if (s.x, s.y) == (target.0.into(), target.1.into()));
+            while !there(&received.recv_timeout(wait).unwrap()) {}
+        }
+    }
 }

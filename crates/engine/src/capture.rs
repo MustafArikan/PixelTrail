@@ -43,7 +43,7 @@ pub fn start(events: SyncSender<Message>) -> crate::Result<Handle> {
     Ok(Handle { lost })
 }
 
-/// A connected display as an object on a desk. Unknown on Windows so far.
+/// A connected display as an object on a desk.
 #[derive(Debug, Clone)]
 pub struct Panel {
     /// As in [`pixeltrail_core::Monitor`].
@@ -56,7 +56,15 @@ pub struct Panel {
 
 #[cfg(windows)]
 pub fn panels() -> crate::Result<Vec<Panel>> {
-    Ok(Vec::new())
+    let panels = pixeltrail_platform_windows::panels().into_iter();
+    Ok(panels
+        .map(|p| Panel {
+            name: p.name,
+            width_mm: p.width_mm,
+            height_mm: p.height_mm,
+            built_in: p.built_in,
+        })
+        .collect())
 }
 
 /// What reaches the engine thread.

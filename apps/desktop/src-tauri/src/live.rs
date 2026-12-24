@@ -7,6 +7,10 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 
 const RETRY: Duration = Duration::from_millis(500);
 
+/// Counts the windows that asked. Only the newest is served: the others were closed.
+#[cfg(windows)]
+static WATCHERS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 #[cfg(unix)]
 pub fn watch(_: tauri::AppHandle, channel: Channel<InvokeResponseBody>) {
     use pixeltrail_engine::live::{RECORD, connect};
@@ -45,13 +49,15 @@ pub fn watch(app: tauri::AppHandle, channel: Channel<InvokeResponseBody>) {
     use pixeltrail_core::trail::Point;
     use pixeltrail_engine::live::record;
     use std::sync::Mutex;
+    use std::sync::atomic::Ordering::Relaxed;
     use tauri::Manager;
 
     const FRAME: Duration = Duration::from_millis(16);
 
+    let this = WATCHERS.fetch_add(1, Relaxed) + 1;
     thread::spawn(move || {
         let mut last = None;
-        loop {
+        while WATCHERS.load(Relaxed) == this {
             if !matches!(pixeltrail_engine::capture::is_running(), Ok(true)) {
                 last = None;
                 sleep(RETRY);
