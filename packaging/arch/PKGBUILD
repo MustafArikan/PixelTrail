@@ -12,7 +12,7 @@ provides=(pixeltrail)
 conflicts=(pixeltrail)
 options=(!strip !debug)
 source=("pixeltrail-$pkgver.deb::$url/releases/download/v$pkgver/pixeltrail-amd64.deb")
-# shortcut: not checked beyond HTTPS; put the release's sum here before publishing to the AUR.
+# scripts/package-linux.sh replaces SKIP with the sum of the .deb it built.
 sha256sums=(SKIP)
 
 package() {

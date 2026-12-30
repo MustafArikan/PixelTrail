@@ -14,5 +14,7 @@ cp "target/release/bundle/rpm/PixelTrail-$version-1.x86_64.rpm" "$out/pixeltrail
 cp "target/release/bundle/deb/PixelTrail_${version}_amd64.deb" "$out/pixeltrail-amd64.deb"
 rm -f "$out/pixeltrail-gnome-extension.zip"
 (cd apps/gnome-extension && python3 -m zipfile -c "$out/pixeltrail-gnome-extension.zip" ./*)
-cp packaging/arch/PKGBUILD "$out/PKGBUILD"
+sum="$(sha256sum "$out/pixeltrail-amd64.deb" | cut -d' ' -f1)"
+sed "s/^sha256sums=(SKIP)$/sha256sums=($sum)/" packaging/arch/PKGBUILD > "$out/PKGBUILD"
+grep -qx "sha256sums=($sum)" "$out/PKGBUILD" # fails the build if the line above changed nothing
 ls -l "$out"
